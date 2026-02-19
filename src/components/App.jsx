@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { useScrollReveal, useCounter, useTilt, useMagnetic } from './hooks.jsx';
 
@@ -7,15 +7,20 @@ function ThreeParticles() {
     const mountRef = useRef(null);
     useEffect(() => {
         if (!THREE) return;
+        // Skip Three.js entirely on mobile for performance
+        const isMobile = window.innerWidth < 768;
+        if (isMobile) return;
+
         const scene = new THREE.Scene();
         const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-        const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+        const isTablet = window.innerWidth < 1024;
+        const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: !isTablet });
         renderer.setSize(window.innerWidth, window.innerHeight);
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, isTablet ? 1.5 : 2));
         mountRef.current.appendChild(renderer.domElement);
 
-        // Particles
-        const particleCount = 800;
+        // Particles — fewer on tablet for performance
+        const particleCount = isTablet ? 400 : 800;
         const geo = new THREE.BufferGeometry();
         const positions = new Float32Array(particleCount * 3);
         const colors = new Float32Array(particleCount * 3);
@@ -341,6 +346,20 @@ function SkillCardCanvas({ type }) {
         if (!cvs) return;
         const ctx = cvs.getContext('2d');
         let frame;
+        let isVisible = true;
+        const isMobile = window.innerWidth < 768;
+
+        // On mobile, use IntersectionObserver to pause when not visible
+        let visibilityObserver;
+        if (isMobile && cvs.parentElement) {
+            visibilityObserver = new IntersectionObserver(([entry]) => {
+                isVisible = entry.isIntersecting;
+                if (isVisible && !frame) {
+                    frame = requestAnimationFrame(animate);
+                }
+            }, { threshold: 0.1 });
+            visibilityObserver.observe(cvs.parentElement);
+        }
         let t = 0;
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
@@ -654,6 +673,11 @@ function SkillCardCanvas({ type }) {
                 ctx.stroke();
             }
 
+            // On mobile, only continue if visible
+            if (isMobile && !isVisible) {
+                frame = null;
+                return;
+            }
             frame = requestAnimationFrame(animate);
         };
 
@@ -664,6 +688,7 @@ function SkillCardCanvas({ type }) {
         return () => {
             cancelAnimationFrame(frame);
             ro.disconnect();
+            if (visibilityObserver) visibilityObserver.disconnect();
         };
     }, [type]);
 
@@ -1276,7 +1301,6 @@ const MasonryGallery = ({ section }) => {
                             <img
                                 src={src}
                                 alt={`Poster ${i + 1}`}
-                                loading="lazy"
                                 className="gallery-img"
                             />
                         </div>
@@ -1585,7 +1609,7 @@ const ProjectSection = ({ section, index }) => {
 
     if (section.type === 'masonry-gallery') {
         return (
-            <div className="pd-section reveal" ref={sRef}>
+            <div className="pd-section">
                 <MasonryGallery section={section} />
             </div>
         );
@@ -1719,9 +1743,9 @@ function ProjectDetail({ project, onBack }) {
                 {project.showScanner && <ScanlineOverlay />}
                 {project.showMeteors && <CyberMeteorRain />}
 
-                <button onClick={onBack} className="btn-secondary back-btn pd-back-btn">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5" /><polyline points="12 19 5 12 12 5" /></svg>
-                    Back to Home
+                <button onClick={onBack} className="pd-back-btn">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5" /><polyline points="12 19 5 12 12 5" /></svg>
+                    <span>Back to Home</span>
                 </button>
 
                 {!project.hideHeader && (
