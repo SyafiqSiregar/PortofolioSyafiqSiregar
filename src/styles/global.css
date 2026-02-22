@@ -1991,7 +1991,7 @@ section {
 }
 
 /* === Responsive === */
-/* === Project Detail — Premium Redesign === */
+/* === Project Detail â€” Premium Redesign === */
 .project-detail {
     position: relative;
     overflow-x: hidden;
@@ -3836,7 +3836,7 @@ section {
 /* Obsolete block removed */
 
 .text-gradient-seabank::after {
-    content: ' ✨';
+    content: ' âœ¨';
     -webkit-text-fill-color: initial;
     -webkit-text-fill-color: #fd79a8;
     /* Fallback or specific color */
@@ -6141,7 +6141,7 @@ section {
         display: none !important;
     }
 
-    /* Simplify background orbs — reduce blur & opacity */
+    /* Simplify background orbs â€” reduce blur & opacity */
     .orb {
         filter: blur(60px);
         opacity: 0.2;
@@ -6164,7 +6164,7 @@ section {
         animation: none;
     }
 
-    /* Simplify cursor glow — disable on touch devices */
+    /* Simplify cursor glow â€” disable on touch devices */
     .cursor-glow {
         display: none;
     }
@@ -6202,5 +6202,420 @@ section {
     /* Disable box-reflect on tablet too */
     .gallery-item {
         -webkit-box-reflect: none;
+    }
+}
+
+/* ===== SPACE TETRIS SECTION ===== */
+.space-tetris-section {
+    padding: 100px 0;
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(180deg, transparent 0%, rgba(10, 0, 21, 0.4) 30%, rgba(10, 0, 21, 0.4) 70%, transparent 100%);
+}
+
+.tetris-title {
+    font-family: 'Press Start 2P', monospace !important;
+    font-size: clamp(1.2rem, 3vw, 2rem) !important;
+    background: var(--gp);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    letter-spacing: 2px !important;
+}
+
+.tetris-game-wrapper {
+    display: flex;
+    gap: 24px;
+    justify-content: center;
+    align-items: flex-start;
+    margin-top: 40px;
+}
+
+.tetris-main-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+}
+
+/* CRT Frame */
+.tetris-canvas-container {
+    display: flex;
+    justify-content: center;
+}
+
+.tetris-crt-frame {
+    position: relative;
+    border: 3px solid rgba(108, 92, 231, 0.4);
+    border-radius: 8px;
+    padding: 6px;
+    background: rgba(10, 0, 21, 0.8);
+    box-shadow:
+        0 0 20px rgba(108, 92, 231, 0.15),
+        inset 0 0 30px rgba(0, 0, 0, 0.5),
+        0 0 60px rgba(108, 92, 231, 0.05);
+}
+
+.tetris-crt-frame::before {
+    content: '';
+    position: absolute;
+    top: -1px;
+    left: 20%;
+    right: 20%;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, rgba(108, 92, 231, 0.6), transparent);
+    border-radius: 2px;
+}
+
+.tetris-crt-frame::after {
+    content: '';
+    position: absolute;
+    bottom: -1px;
+    left: 20%;
+    right: 20%;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, rgba(0, 206, 201, 0.4), transparent);
+    border-radius: 2px;
+}
+
+.tetris-canvas {
+    display: block;
+    border-radius: 4px;
+    image-rendering: pixelated;
+}
+
+/* Action Row */
+.tetris-action-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    width: 100%;
+    justify-content: center;
+}
+
+.tetris-next-mobile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+}
+
+.tetris-next-canvas {
+    border-radius: 6px;
+    border: 1px solid rgba(108, 92, 231, 0.3);
+    image-rendering: pixelated;
+}
+
+/* Start/Pause Button */
+.tetris-btn-start {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 0.65rem;
+    padding: 14px 24px;
+    background: linear-gradient(135deg, rgba(108, 92, 231, 0.3), rgba(253, 121, 168, 0.3));
+    color: #f0f0f5;
+    border: 2px solid rgba(108, 92, 231, 0.5);
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    box-shadow: 0 0 15px rgba(108, 92, 231, 0.1);
+    white-space: nowrap;
+}
+
+.tetris-btn-start:hover {
+    background: linear-gradient(135deg, rgba(108, 92, 231, 0.5), rgba(253, 121, 168, 0.5));
+    box-shadow: 0 0 25px rgba(108, 92, 231, 0.3);
+    transform: translateY(-2px);
+}
+
+.tetris-btn-start:active {
+    transform: translateY(1px);
+    box-shadow: 0 0 10px rgba(108, 92, 231, 0.2);
+}
+
+/* Side Panel */
+.tetris-side-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 200px;
+}
+
+.tetris-panel-card {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(108, 92, 231, 0.2);
+    border-radius: 12px;
+    padding: 16px;
+    backdrop-filter: blur(10px);
+}
+
+.tetris-panel-stat {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.tetris-panel-stat:last-child {
+    border-bottom: none;
+}
+
+.tetris-panel-label {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 0.55rem;
+    color: var(--t2);
+    letter-spacing: 1px;
+    display: block;
+    margin-bottom: 8px;
+}
+
+.tetris-panel-value {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 0.75rem;
+    color: var(--a2);
+}
+
+.tetris-panel-value.tetris-high {
+    color: var(--a3);
+}
+
+.tetris-next-desktop {
+    display: block;
+    margin-top: 4px;
+}
+
+/* Controls Hint */
+.tetris-controls-hint .tetris-panel-label {
+    margin-bottom: 12px;
+}
+
+.tetris-hint-grid {
+    display: grid;
+    grid-template-columns: 60px 1fr;
+    gap: 6px 12px;
+    font-size: 0.75rem;
+}
+
+.tetris-hint-grid span:nth-child(odd) {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 0.55rem;
+    color: var(--a4);
+}
+
+.tetris-hint-grid span:nth-child(even) {
+    color: var(--t2);
+}
+
+/* Mobile Score Bar */
+.tetris-mobile-score {
+    display: none;
+}
+
+.tetris-stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+}
+
+.tetris-stat-label {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 0.5rem;
+    color: var(--t2);
+    letter-spacing: 1px;
+}
+
+.tetris-stat-val {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 0.7rem;
+    color: var(--a2);
+}
+
+/* Touch D-Pad */
+.tetris-touch-controls {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    margin-top: 24px;
+}
+
+.tetris-dpad {
+    display: grid;
+    grid-template-areas:
+        ". up ."
+        "left down right";
+    grid-template-columns: 60px 60px 60px;
+    grid-template-rows: 60px 60px;
+    gap: 8px;
+}
+
+.tetris-dpad-btn {
+    width: 60px;
+    height: 60px;
+    font-size: 1.2rem;
+    border: 2px solid rgba(108, 92, 231, 0.4);
+    border-radius: 12px;
+    background: rgba(108, 92, 231, 0.15);
+    color: #f0f0f5;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s ease;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    user-select: none;
+    box-shadow: 0 4px 0 rgba(0, 0, 0, 0.3), 0 0 10px rgba(108, 92, 231, 0.1);
+}
+
+.tetris-dpad-btn:active {
+    transform: translateY(2px);
+    box-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
+    background: rgba(108, 92, 231, 0.3);
+}
+
+.tetris-dpad-up {
+    grid-area: up;
+}
+
+.tetris-dpad-left {
+    grid-area: left;
+}
+
+.tetris-dpad-down {
+    grid-area: down;
+}
+
+.tetris-dpad-right {
+    grid-area: right;
+}
+
+.tetris-harddrop-btn {
+    width: 196px;
+    height: 50px;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 0.6rem;
+    border: 2px solid rgba(0, 206, 201, 0.4);
+    background: rgba(0, 206, 201, 0.15);
+    letter-spacing: 1px;
+    box-shadow: 0 4px 0 rgba(0, 0, 0, 0.3), 0 0 10px rgba(0, 206, 201, 0.1);
+}
+
+.tetris-harddrop-btn:active {
+    background: rgba(0, 206, 201, 0.3);
+}
+
+/* ===== RESPONSIVE: Tablet ===== */
+@media (max-width: 1023px) {
+    .space-tetris-section {
+        padding: 80px 0;
+    }
+
+    .tetris-side-panel {
+        min-width: 170px;
+    }
+
+    .tetris-panel-value {
+        font-size: 0.65rem;
+    }
+}
+
+/* ===== RESPONSIVE: Mobile ===== */
+@media (max-width: 767px) {
+    .space-tetris-section {
+        padding: 60px 0;
+    }
+
+    .tetris-game-wrapper {
+        flex-direction: column;
+        align-items: center;
+        gap: 16px;
+    }
+
+    .tetris-side-panel {
+        display: none;
+    }
+
+    .tetris-mobile-score {
+        display: flex;
+        gap: 24px;
+        justify-content: center;
+        padding: 12px 20px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(108, 92, 231, 0.2);
+        border-radius: 10px;
+        width: 100%;
+        max-width: 320px;
+    }
+
+    .tetris-canvas {
+        max-width: 100%;
+        height: auto;
+    }
+
+    .tetris-crt-frame {
+        max-width: calc(100vw - 80px);
+    }
+
+    .tetris-action-row {
+        flex-direction: row;
+        gap: 12px;
+    }
+
+    .tetris-btn-start {
+        font-size: 0.55rem;
+        padding: 12px 16px;
+    }
+
+    .tetris-dpad-btn {
+        width: 54px;
+        height: 54px;
+    }
+
+    .tetris-dpad {
+        grid-template-columns: 54px 54px 54px;
+        grid-template-rows: 54px 54px;
+        gap: 6px;
+    }
+
+    .tetris-harddrop-btn {
+        width: 174px;
+        height: 46px;
+    }
+}
+
+/* ===== Very small screens ===== */
+@media (max-width: 380px) {
+    .tetris-dpad-btn {
+        width: 48px;
+        height: 48px;
+        font-size: 1rem;
+    }
+
+    .tetris-dpad {
+        grid-template-columns: 48px 48px 48px;
+        grid-template-rows: 48px 48px;
+    }
+
+    .tetris-harddrop-btn {
+        width: 156px;
+        height: 42px;
+        font-size: 0.5rem;
+    }
+
+    .tetris-mobile-score {
+        gap: 16px;
+        padding: 10px 14px;
+    }
+
+    .tetris-stat-label {
+        font-size: 0.4rem;
+    }
+
+    .tetris-stat-val {
+        font-size: 0.6rem;
     }
 }

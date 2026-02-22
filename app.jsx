@@ -1,4 +1,4 @@
-const { useState, useEffect, useRef, useCallback, useLayoutEffect } = React;
+﻿const { useState, useEffect, useRef, useCallback, useLayoutEffect } = React;
 
 /* ===== Three.js 3D Particle System ===== */
 function ThreeParticles() {
@@ -2028,6 +2028,7 @@ function Home({ onProjectClick }) {
             <ExperienceSection />
             <WorkSection onProjectClick={onProjectClick} />
             <TestimonialsSection />
+            <SpaceTetrisSection />
             <CTASection />
             <Footer />
             <ScrollToTop visible={showTop} />
@@ -2853,6 +2854,547 @@ function CyberMeteorRain() {
     );
 }
 
+
+// ===== Space Tetris Game Section =====
+function SpaceTetrisSection() {
+    const sectionRef = useRef(null);
+    const canvasRef = useRef(null);
+    const nextCanvasRef = useRef(null);
+    const nextCanvasDesktopRef = useRef(null);
+    const [gameState, setGameState] = useState('idle');
+    const [score, setScore] = useState(0);
+    const [level, setLevel] = useState(1);
+    const [lines, setLines] = useState(0);
+    const [highScore, setHighScore] = useState(() => {
+        try { return parseInt(localStorage.getItem('tetris_high') || '0'); } catch (e) { return 0; }
+    });
+    const [isTouchDevice, setIsTouchDevice] = useState(false);
+    const revealRef = useScrollReveal();
+
+    // Store all game engine functions in a ref to avoid useCallback circular deps
+    const engineRef = useRef(null);
+    const animFrameRef = useRef(null);
+    const dropTimerRef = useRef(null);
+    const visibleRef = useRef(false);
+
+    const COLS = 10, ROWS = 20, BLOCK = 28;
+    const COLORS = ['#6c5ce7', '#00cec9', '#fd79a8', '#0984e3', '#a29bfe', '#e17055', '#00b894'];
+    const SHAPES = [
+        [[1, 1, 1, 1]],
+        [[1, 1], [1, 1]],
+        [[0, 1, 0], [1, 1, 1]],
+        [[1, 1, 0], [0, 1, 1]],
+        [[0, 1, 1], [1, 1, 0]],
+        [[1, 0, 0], [1, 1, 1]],
+        [[0, 0, 1], [1, 1, 1]]
+    ];
+
+    // Touch detection
+    useEffect(() => {
+        setIsTouchDevice('ontouchstart' in window || navigator.maxTouchPoints > 0);
+    }, []);
+
+    // Main game engine effect — all logic lives here, no circular deps
+    useEffect(() => {
+        const stars = [];
+        for (let i = 0; i < 60; i++) {
+            stars.push({ x: Math.random(), y: Math.random(), s: Math.random() * 2 + 0.5, b: Math.random(), sp: Math.random() * 0.002 + 0.001 });
+        }
+
+        const particles = [];
+        const game = { board: null, current: null, next: null, score: 0, level: 1, lines: 0, state: 'idle', highScore: 0 };
+
+        // Read initial high score
+        try { game.highScore = parseInt(localStorage.getItem('tetris_high') || '0'); } catch (e) { /* ok */ }
+
+        function createBoard() { return Array.from({ length: ROWS }, () => Array(COLS).fill(null)); }
+
+        function createPiece() {
+            const t = Math.floor(Math.random() * SHAPES.length);
+            return { shape: SHAPES[t].map(r => [...r]), color: COLORS[t], x: Math.floor(COLS / 2) - 1, y: 0 };
+        }
+
+        function collides(board, piece, ox, oy) {
+            ox = ox || 0; oy = oy || 0;
+            for (let r = 0; r < piece.shape.length; r++) {
+                for (let c = 0; c < piece.shape[r].length; c++) {
+                    if (!piece.shape[r][c]) continue;
+                    const nx = piece.x + c + ox, ny = piece.y + r + oy;
+                    if (nx < 0 || nx >= COLS || ny >= ROWS) return true;
+                    if (ny >= 0 && board[ny] && board[ny][nx]) return true;
+                }
+            }
+            return false;
+        }
+
+        function rotatePiece(piece) {
+            const h = piece.shape.length, w = piece.shape[0].length;
+            const rotated = Array.from({ length: w }, (_, i) => Array.from({ length: h }, (_, j) => piece.shape[h - 1 - j][i]));
+            return { ...piece, shape: rotated };
+        }
+
+        function lockPiece(board, piece) {
+            const nb = board.map(r => [...r]);
+            for (let r = 0; r < piece.shape.length; r++) {
+                for (let c = 0; c < piece.shape[r].length; c++) {
+                    if (piece.shape[r][c] && piece.y + r >= 0) {
+                        nb[piece.y + r][piece.x + c] = piece.color;
+                    }
+                }
+            }
+            return nb;
+        }
+
+        function clearLines(board) {
+            let cleared = 0;
+            const nb = board.filter(r => { if (r.every(c => c !== null)) { cleared++; return false; } return true; });
+            while (nb.length < ROWS) nb.unshift(Array(COLS).fill(null));
+            return { board: nb, cleared };
+        }
+
+        function spawnParticles(y) {
+            for (let i = 0; i < 20; i++) {
+                particles.push({
+                    x: Math.random() * COLS * BLOCK + 1,
+                    y: y * BLOCK + BLOCK / 2,
+                    vx: (Math.random() - 0.5) * 6,
+                    vy: (Math.random() - 0.5) * 6,
+                    life: 1,
+                    size: Math.random() * 4 + 2,
+                    color: COLORS[Math.floor(Math.random() * COLORS.length)]
+                });
+            }
+        }
+
+        function getGhostY(board, piece) {
+            let gy = 0;
+            while (!collides(board, piece, 0, gy + 1)) gy++;
+            return piece.y + gy;
+        }
+
+        function getDropSpeed(lvl) { return Math.max(100, 800 - (lvl - 1) * 70); }
+
+        function startDropTimer() {
+            if (dropTimerRef.current) clearInterval(dropTimerRef.current);
+            dropTimerRef.current = setInterval(() => drop(), getDropSpeed(game.level));
+        }
+
+        function drop() {
+            if (game.state !== 'playing') return;
+            if (!collides(game.board, game.current, 0, 1)) {
+                game.current.y++;
+            } else {
+                game.board = lockPiece(game.board, game.current);
+                const { board: nb, cleared } = clearLines(game.board);
+                if (cleared > 0) {
+                    for (let r = 0; r < ROWS; r++) {
+                        if (game.board[r].every(c => c !== null)) spawnParticles(r);
+                    }
+                }
+                game.board = nb;
+                const pts = [0, 100, 300, 500, 800][cleared] * game.level;
+                game.score += pts;
+                game.lines += cleared;
+                game.level = Math.floor(game.lines / 10) + 1;
+                setScore(game.score);
+                setLines(game.lines);
+                setLevel(game.level);
+                if (game.score > game.highScore) {
+                    game.highScore = game.score;
+                    setHighScore(game.score);
+                    try { localStorage.setItem('tetris_high', String(game.score)); } catch (e) { /* ok */ }
+                }
+                // update drop speed if level changed
+                startDropTimer();
+                game.current = game.next;
+                game.next = createPiece();
+                if (collides(game.board, game.current)) {
+                    game.state = 'gameover';
+                    setGameState('gameover');
+                    if (dropTimerRef.current) clearInterval(dropTimerRef.current);
+                }
+            }
+        }
+
+        function startGame() {
+            game.board = createBoard();
+            game.current = createPiece();
+            game.next = createPiece();
+            game.score = 0; game.level = 1; game.lines = 0;
+            game.state = 'playing';
+            particles.length = 0;
+            setScore(0); setLevel(1); setLines(0);
+            setGameState('playing');
+            startDropTimer();
+        }
+
+        function togglePause() {
+            if (game.state === 'playing') {
+                game.state = 'paused';
+                setGameState('paused');
+                if (dropTimerRef.current) clearInterval(dropTimerRef.current);
+            } else if (game.state === 'paused') {
+                game.state = 'playing';
+                setGameState('playing');
+                startDropTimer();
+            }
+        }
+
+        function handleAction(action) {
+            if (action === 'start') {
+                if (game.state === 'gameover' || game.state === 'idle') startGame();
+                return;
+            }
+            if (action === 'pause') { togglePause(); return; }
+            if (game.state !== 'playing') return;
+            if (action === 'left' && !collides(game.board, game.current, -1, 0)) game.current.x--;
+            if (action === 'right' && !collides(game.board, game.current, 1, 0)) game.current.x++;
+            if (action === 'down' && !collides(game.board, game.current, 0, 1)) game.current.y++;
+            if (action === 'rotate') {
+                const rotated = rotatePiece(game.current);
+                if (!collides(game.board, rotated)) game.current = rotated;
+                else if (!collides(game.board, rotated, -1, 0)) { rotated.x--; game.current = rotated; }
+                else if (!collides(game.board, rotated, 1, 0)) { rotated.x++; game.current = rotated; }
+            }
+            if (action === 'harddrop') {
+                while (!collides(game.board, game.current, 0, 1)) game.current.y++;
+                drop();
+            }
+        }
+
+        // Expose engine functions via ref so JSX event handlers can call them
+        engineRef.current = { handleAction, startGame, togglePause };
+
+        // Drawing functions
+        function drawBlock(ctx, x, y, color, ghost) {
+            const bx = x * BLOCK + 1, by = y * BLOCK, bs = BLOCK - 1;
+            if (ghost) {
+                ctx.strokeStyle = color;
+                ctx.globalAlpha = 0.3;
+                ctx.lineWidth = 2;
+                ctx.strokeRect(bx + 1, by + 1, bs - 2, bs - 2);
+                ctx.globalAlpha = 1;
+                return;
+            }
+            ctx.fillStyle = color;
+            ctx.shadowColor = color;
+            ctx.shadowBlur = 8;
+            ctx.fillRect(bx, by, bs, bs);
+            ctx.shadowBlur = 0;
+            ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(bx, by, bs, bs);
+            ctx.fillStyle = 'rgba(255,255,255,0.15)';
+            ctx.fillRect(bx + 1, by + 1, bs - 2, 3);
+            ctx.fillRect(bx + 1, by + 1, 3, bs - 2);
+        }
+
+        function render() {
+            const canvas = canvasRef.current;
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const W = canvas.width, H = canvas.height;
+
+            // background gradient
+            const grad = ctx.createLinearGradient(0, 0, 0, H);
+            grad.addColorStop(0, '#0a0015');
+            grad.addColorStop(0.5, '#0d0025');
+            grad.addColorStop(1, '#05001a');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, W, H);
+
+            // stars
+            stars.forEach(s => {
+                s.b += s.sp;
+                const alpha = 0.3 + Math.abs(Math.sin(s.b)) * 0.7;
+                ctx.fillStyle = 'rgba(255,255,255,' + alpha + ')';
+                ctx.fillRect(Math.floor(s.x * W), Math.floor(s.y * H), Math.ceil(s.s), Math.ceil(s.s));
+            });
+
+            // board
+            if (game.board) {
+                for (let r = 0; r < ROWS; r++) {
+                    for (let c = 0; c < COLS; c++) {
+                        if (game.board[r][c]) {
+                            drawBlock(ctx, c, r, game.board[r][c]);
+                        } else {
+                            ctx.fillStyle = 'rgba(255,255,255,0.02)';
+                            ctx.fillRect(c * BLOCK + 1, r * BLOCK, BLOCK - 1, BLOCK - 1);
+                        }
+                    }
+                }
+            }
+
+            // ghost piece
+            if (game.current && game.state === 'playing') {
+                const gy = getGhostY(game.board, game.current);
+                for (let r = 0; r < game.current.shape.length; r++) {
+                    for (let c = 0; c < game.current.shape[r].length; c++) {
+                        if (game.current.shape[r][c]) {
+                            drawBlock(ctx, game.current.x + c, gy + r, game.current.color, true);
+                        }
+                    }
+                }
+            }
+
+            // current piece
+            if (game.current && game.state === 'playing') {
+                for (let r = 0; r < game.current.shape.length; r++) {
+                    for (let c = 0; c < game.current.shape[r].length; c++) {
+                        if (game.current.shape[r][c] && game.current.y + r >= 0) {
+                            drawBlock(ctx, game.current.x + c, game.current.y + r, game.current.color);
+                        }
+                    }
+                }
+            }
+
+            // particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx; p.y += p.vy; p.life -= 0.02;
+                if (p.life <= 0) { particles.splice(i, 1); continue; }
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.shadowColor = p.color;
+                ctx.shadowBlur = 6;
+                ctx.fillRect(p.x, p.y, p.size, p.size);
+                ctx.shadowBlur = 0;
+                ctx.globalAlpha = 1;
+            }
+
+            // CRT scanlines
+            ctx.fillStyle = 'rgba(0,0,0,0.06)';
+            for (let i = 0; i < H; i += 3) {
+                ctx.fillRect(0, i, W, 1);
+            }
+
+            // game over overlay
+            if (game.state === 'gameover') {
+                ctx.fillStyle = 'rgba(0,0,0,0.7)';
+                ctx.fillRect(0, 0, W, H);
+                ctx.font = '20px "Press Start 2P", monospace';
+                ctx.textAlign = 'center';
+                const glitchOff = Math.random() > 0.9 ? (Math.random() - 0.5) * 6 : 0;
+                ctx.fillStyle = '#fd79a8';
+                ctx.fillText('GAME', W / 2 + glitchOff, H / 2 - 15);
+                ctx.fillStyle = '#00cec9';
+                ctx.fillText('OVER', W / 2 - glitchOff, H / 2 + 20);
+                ctx.font = '9px "Press Start 2P", monospace';
+                ctx.fillStyle = '#a29bfe';
+                ctx.fillText('INSERT COIN', W / 2, H / 2 + 55);
+            }
+
+            // paused overlay
+            if (game.state === 'paused') {
+                ctx.fillStyle = 'rgba(0,0,0,0.5)';
+                ctx.fillRect(0, 0, W, H);
+                ctx.font = '16px "Press Start 2P", monospace';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = '#a29bfe';
+                ctx.fillText('PAUSED', W / 2, H / 2);
+            }
+
+            // idle state
+            if (game.state === 'idle') {
+                ctx.font = '12px "Press Start 2P", monospace';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = '#a29bfe';
+                ctx.globalAlpha = 0.5 + Math.sin(Date.now() / 500) * 0.3;
+                ctx.fillText('PRESS START', W / 2, H / 2);
+                ctx.globalAlpha = 1;
+            }
+
+            // render next piece on both canvases
+            [nextCanvasRef.current, nextCanvasDesktopRef.current].forEach(nc => {
+                if (nc && game.next) {
+                    const nctx = nc.getContext('2d');
+                    nctx.clearRect(0, 0, nc.width, nc.height);
+                    nctx.fillStyle = 'rgba(10,0,21,0.5)';
+                    nctx.fillRect(0, 0, nc.width, nc.height);
+                    const sh = game.next.shape;
+                    const pw = sh[0].length * BLOCK, ph = sh.length * BLOCK;
+                    const offx = (nc.width - pw) / 2, offy = (nc.height - ph) / 2;
+                    for (let r = 0; r < sh.length; r++) {
+                        for (let c = 0; c < sh[r].length; c++) {
+                            if (sh[r][c]) {
+                                const bx = offx + c * BLOCK, by = offy + r * BLOCK, bs = BLOCK - 1;
+                                nctx.fillStyle = game.next.color;
+                                nctx.shadowColor = game.next.color;
+                                nctx.shadowBlur = 8;
+                                nctx.fillRect(bx, by, bs, bs);
+                                nctx.shadowBlur = 0;
+                                nctx.strokeStyle = 'rgba(0,0,0,0.3)';
+                                nctx.strokeRect(bx, by, bs, bs);
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Game loop
+        function gameLoop() {
+            render();
+            animFrameRef.current = requestAnimationFrame(gameLoop);
+        }
+
+        // Init board for idle display
+        game.board = createBoard();
+        game.current = createPiece();
+        game.next = createPiece();
+
+        // Start render loop
+        animFrameRef.current = requestAnimationFrame(gameLoop);
+
+        // Keyboard handler
+        function onKey(e) {
+            if (!visibleRef.current) return;
+            if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(e.key) && (game.state === 'playing' || game.state === 'paused')) {
+                e.preventDefault();
+            }
+            if (e.key === 'ArrowLeft') handleAction('left');
+            else if (e.key === 'ArrowRight') handleAction('right');
+            else if (e.key === 'ArrowDown') handleAction('down');
+            else if (e.key === 'ArrowUp') handleAction('rotate');
+            else if (e.key === ' ') handleAction('harddrop');
+            else if (e.key === 'p' || e.key === 'P') handleAction('pause');
+        }
+        window.addEventListener('keydown', onKey);
+
+        // IntersectionObserver — auto-pause/resume
+        const el = sectionRef.current;
+        let obs = null;
+        if (el) {
+            obs = new IntersectionObserver(([entry]) => {
+                visibleRef.current = entry.isIntersecting;
+                if (!entry.isIntersecting && game.state === 'playing') {
+                    game.state = 'paused';
+                    setGameState('paused');
+                    if (dropTimerRef.current) clearInterval(dropTimerRef.current);
+                } else if (entry.isIntersecting && game.state === 'paused') {
+                    game.state = 'playing';
+                    setGameState('playing');
+                    startDropTimer();
+                }
+            }, { threshold: 0.2 });
+            obs.observe(el);
+        }
+
+        // Cleanup
+        return () => {
+            if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
+            if (dropTimerRef.current) clearInterval(dropTimerRef.current);
+            window.removeEventListener('keydown', onKey);
+            if (obs) obs.disconnect();
+            engineRef.current = null;
+        };
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+    const pad = (n) => String(n).padStart(5, '0');
+
+    // Event handler wrappers that delegate to the engine ref
+    const onStartPause = () => {
+        if (!engineRef.current) return;
+        if (gameState === 'idle' || gameState === 'gameover') engineRef.current.startGame();
+        else engineRef.current.togglePause();
+    };
+
+    const onTouch = (action) => (e) => {
+        e.preventDefault();
+        if (engineRef.current) engineRef.current.handleAction(action);
+    };
+
+    return (
+        <section className="space-tetris-section" id="tetris-game" ref={sectionRef}>
+            <div className="container">
+                <div className="section-header reveal active" ref={revealRef}>
+                    <span className="section-label">Interactive Zone</span>
+                    <h2 className="tetris-title">Space Tetris</h2>
+                    <p>Santai sejenak, mainkan game klasik bertema galaksi 🚀</p>
+                </div>
+
+                <div className="tetris-game-wrapper">
+                    <div className="tetris-main-col">
+                        {/* Mobile top score bar */}
+                        <div className="tetris-mobile-score">
+                            <div className="tetris-stat"><span className="tetris-stat-label">SCORE</span><span className="tetris-stat-val">{pad(score)}</span></div>
+                            <div className="tetris-stat"><span className="tetris-stat-label">LEVEL</span><span className="tetris-stat-val">{level}</span></div>
+                            <div className="tetris-stat"><span className="tetris-stat-label">LINES</span><span className="tetris-stat-val">{lines}</span></div>
+                        </div>
+
+                        <div className="tetris-canvas-container">
+                            <div className="tetris-crt-frame">
+                                <canvas ref={canvasRef} width={COLS * BLOCK + 1} height={ROWS * BLOCK} className="tetris-canvas" />
+                            </div>
+                        </div>
+
+                        <div className="tetris-action-row">
+                            <div className="tetris-next-mobile">
+                                <span className="tetris-stat-label">NEXT</span>
+                                <canvas ref={nextCanvasRef} width={120} height={80} className="tetris-next-canvas" />
+                            </div>
+                            <button className="tetris-btn-start" onClick={onStartPause} aria-label={gameState === 'playing' ? 'Pause' : 'Start Game'}>
+                                {gameState === 'idle' || gameState === 'gameover' ? '▶ INSERT COIN' : gameState === 'playing' ? '⏸ PAUSE' : '▶ RESUME'}
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="tetris-side-panel">
+                        <div className="tetris-panel-card">
+                            <div className="tetris-panel-stat">
+                                <span className="tetris-panel-label">SCORE</span>
+                                <span className="tetris-panel-value">{pad(score)}</span>
+                            </div>
+                            <div className="tetris-panel-stat">
+                                <span className="tetris-panel-label">HIGH</span>
+                                <span className="tetris-panel-value tetris-high">{pad(highScore)}</span>
+                            </div>
+                            <div className="tetris-panel-stat">
+                                <span className="tetris-panel-label">LEVEL</span>
+                                <span className="tetris-panel-value">{level}</span>
+                            </div>
+                            <div className="tetris-panel-stat">
+                                <span className="tetris-panel-label">LINES</span>
+                                <span className="tetris-panel-value">{lines}</span>
+                            </div>
+                        </div>
+
+                        <div className="tetris-panel-card">
+                            <span className="tetris-panel-label">NEXT PIECE</span>
+                            <canvas ref={nextCanvasDesktopRef} width={120} height={80} className="tetris-next-canvas tetris-next-desktop" />
+                        </div>
+
+                        {!isTouchDevice && (
+                            <div className="tetris-panel-card tetris-controls-hint">
+                                <span className="tetris-panel-label">CONTROLS</span>
+                                <div className="tetris-hint-grid">
+                                    <span>← →</span><span>Move</span>
+                                    <span>↑</span><span>Rotate</span>
+                                    <span>↓</span><span>Soft Drop</span>
+                                    <span>Space</span><span>Hard Drop</span>
+                                    <span>P</span><span>Pause</span>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </div>
+
+                {/* Touch D-Pad */}
+                {isTouchDevice && (
+                    <div className="tetris-touch-controls">
+                        <div className="tetris-dpad">
+                            <button className="tetris-dpad-btn tetris-dpad-up" onTouchStart={onTouch('rotate')} aria-label="Rotate">⟳</button>
+                            <button className="tetris-dpad-btn tetris-dpad-left" onTouchStart={onTouch('left')} aria-label="Move Left">◀</button>
+                            <button className="tetris-dpad-btn tetris-dpad-down" onTouchStart={onTouch('down')} aria-label="Soft Drop">▼</button>
+                            <button className="tetris-dpad-btn tetris-dpad-right" onTouchStart={onTouch('right')} aria-label="Move Right">▶</button>
+                        </div>
+                        <button className="tetris-dpad-btn tetris-harddrop-btn" onTouchStart={onTouch('harddrop')} aria-label="Hard Drop">⏬ DROP</button>
+                    </div>
+                )}
+            </div>
+        </section>
+    );
+}
 
 
 function CTASection() {
